@@ -104,29 +104,29 @@ void BasicGraphicsItem::setItemEditable(bool editable)
 void BasicGraphicsItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
 {
     QAbstractGraphicsShapeItem::hoverMoveEvent(event);
-    if (!isValid()) {
-        return;
-    }
+    // if (!isValid()) {
+    //     return;
+    // }
 
-    d_ptr->mouseRegin = None;
-    d_ptr->hoveredDotIndex = -1;
+    // d_ptr->mouseRegin = None;
+    // d_ptr->hoveredDotIndex = -1;
 
-    QPointF pos = event->scenePos();
-    if (shape().contains(pos)) {
-        d_ptr->mouseRegin = All;
-        setCursor(Qt::SizeAllCursor);
-    }
+    // QPointF pos = event->scenePos();
+    // if (shape().contains(pos)) {
+    //     d_ptr->mouseRegin = All;
+    //     setCursor(Qt::SizeAllCursor);
+    // }
 
-    for (const QPointF &p : qAsConst(d_ptr->cache)) {
-        QPointF m(margin() / 2, margin() / 2);
-        QRectF area(p - m, p + m);
-        if (area.contains(pos)) {
-            d_ptr->hoveredDotIndex = d_ptr->cache.indexOf(p);
-            d_ptr->mouseRegin = DotRegion;
-            setCursor(Qt::PointingHandCursor);
-            return;
-        }
-    }
+    // for (const QPointF &p : qAsConst(d_ptr->cache)) {
+    //     QPointF m(margin() / 2, margin() / 2);
+    //     QRectF area(p - m, p + m);
+    //     if (area.contains(pos)) {
+    //         d_ptr->hoveredDotIndex = d_ptr->cache.indexOf(p);
+    //         d_ptr->mouseRegin = DotRegion;
+    //         setCursor(Qt::PointingHandCursor);
+    //         return;
+    //     }
+    // }
 }
 
 void BasicGraphicsItem::hoverLeaveEvent(QGraphicsSceneHoverEvent *event)

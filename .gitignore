@@ -11,14 +11,10 @@
 *.dylib
 *.lib
 *.exp
-
-.github
-.qtc_clangd
-.vscode
-bin-32
-bin-64
-doc
-.clang-format
+*.obj
+/release/*.obj
+*.github
+*.clang-format
 
 # Qt-es
 object_script.*.Release

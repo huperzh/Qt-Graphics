@@ -20,7 +20,10 @@ struct GraphicsRectItem::GraphicsRectItemPrivate
 GraphicsRectItem::GraphicsRectItem(QGraphicsItem *parent)
     : BasicGraphicsItem(parent)
     , d_ptr(new GraphicsRectItemPrivate)
-{}
+{
+
+
+}
 
 GraphicsRectItem::GraphicsRectItem(const QRectF &rectF, QGraphicsItem *parent)
     : BasicGraphicsItem(parent)
@@ -48,6 +51,7 @@ void GraphicsRectItem::setRect(const QRectF &rect)
     cache << rect.topLeft() << rect.topRight() << rect.bottomRight() << rect.bottomLeft();
     setCache(cache);
     emit rectChanged(d_ptr->rect);
+    update();
 }
 
 QRectF GraphicsRectItem::rect() const
@@ -70,10 +74,12 @@ void GraphicsRectItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
     if (event->button() != Qt::LeftButton) {
         return BasicGraphicsItem::mousePressEvent(event);
     }
+
     setClickedPos(event->scenePos());
     if (isValid()) {
         return;
     }
+
     QPointF point = event->pos();
     QPolygonF pts_tmp = cache();
     pts_tmp.append(point);
@@ -95,50 +101,69 @@ void GraphicsRectItem::mouseMoveEvent(QGraphicsSceneMouseEvent *event)
     if ((event->buttons() & Qt::LeftButton) == 0 || !isValid()) {
         return;
     }
+
     if (!isSelected()) {
         setSelected(true);
     }
+
     QPointF point = event->scenePos();
-    QPolygonF pts_tmp = cache();
-    QPointF dp = point - clickedPos();
-    setClickedPos(point);
-
-    if (d_ptr->linehovered) {
-        QPointF p1 = d_ptr->hoveredLine.p1();
-        QPointF p2 = d_ptr->hoveredLine.p2();
-
-        QPolygonF ply1 = polygonFromRect(rect());
-        int index0 = ply1.indexOf(p1);
-        int index1 = ply1.indexOf(p2);
-        if (index0 < 0 || index1 < 0) {
-            return;
-        }
-        if (abs(p1.x() - p2.x()) < 0.0001) { //vertical line
-            p1 = p1 + QPointF(dp.x(), 0);
-            p2 = p2 + QPointF(dp.x(), 0);
-        } else {
-            p1 = p1 + QPointF(0, dp.y());
-            p2 = p2 + QPointF(0, dp.y());
-        }
-
-        ply1.replace(index0, p1);
-        ply1.replace(index1, p2);
-
-        d_ptr->hoveredLine = QLineF(p1, p2);
-
-        // 更新所有四个点
-        pts_tmp = ply1;
+    qDebug() << "REGION = " << (mouseRegion() == All);
+    if (mouseRegion() == All) {
+        // 修复：使用原始点击位置计算位移
+        QPointF dp = point - clickedPos();
+        QRectF newRect = rect().translated(dp);
+        setRect(newRect);
+        // 移动完成后更新点击位置，为下次移动做准备
+        setClickedPos(point);
     } else {
-        switch (mouseRegion()) {
-        case DotRegion: {
-            int index = hoveredDotIndex();
-            pts_tmp.replace(index, point);
-        } break;
-        case All: pts_tmp.translate(dp); break;
-        default: return;
+        // --- Resize Logic ---
+        QRectF newRect;
+        if (d_ptr->linehovered) {
+            newRect = rect();
+            QLineF line = d_ptr->hoveredLine;
+
+            // 判断是垂直边还是水平边
+            if (qAbs(line.p1().x() - line.p2().x()) < 0.1) { // 垂直边
+                if (qAbs(line.p1().x() - newRect.left()) < 0.1) {
+                    newRect.setLeft(point.x());   // 左边
+                    // 更新 hoveredLine 到新位置
+                    d_ptr->hoveredLine = QLineF(point.x(), line.p1().y(), point.x(), line.p2().y());
+                } else {
+                    newRect.setRight(point.x());  // 右边
+                    // 更新 hoveredLine 到新位置
+                    d_ptr->hoveredLine = QLineF(point.x(), line.p1().y(), point.x(), line.p2().y());
+                }
+            } else { // 水平边
+                if (qAbs(line.p1().y() - newRect.top()) < 0.1) {
+                    newRect.setTop(point.y());    // 上边
+                    // 更新 hoveredLine 到新位置
+                    d_ptr->hoveredLine = QLineF(line.p1().x(), point.y(), line.p2().x(), point.y());
+                } else {
+                    newRect.setBottom(point.y()); // 下边
+                    // 更新 hoveredLine 到新位置
+                    d_ptr->hoveredLine = QLineF(line.p1().x(), point.y(), line.p2().x(), point.y());
+                }
+            }
         }
+
+        else if (mouseRegion() == DotRegion) {
+            switch (hoveredDotIndex()) {
+            case 0: newRect = QRectF(point, rect().bottomRight());
+                break;
+            case 1: newRect = QRectF(rect().bottomLeft(), point);
+                break;
+            case 2: newRect = QRectF(rect().topLeft(), point);
+                break;
+            case 3: newRect = QRectF(QPointF(point.x(), rect().topRight().y()), QPointF(rect().topRight().x(), point.y()));
+                break;
+            }
+        }
+
+        else {
+            return; // Not a known region, do nothing
+        }
+        setRect(newRect.normalized());
     }
-    pointsChanged(pts_tmp);
 }
 
 void GraphicsRectItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
@@ -149,26 +174,57 @@ void GraphicsRectItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
         pts_tmp.append(point);
         showHoverRect(pts_tmp);
     }
+
     if (!isValid()) {
         return;
     }
-    BasicGraphicsItem::hoverMoveEvent(event);
-    if (mouseRegion() == DotRegion) {
-        return;
+
+    // 首先重置状态
+    d_ptr->linehovered = false;
+    setMouseRegion(None);
+
+    // 1. 先检查角点（优先级最高）
+    for (int i = 0; i < cache().count(); ++i) {
+        QPointF p = cache().at(i);
+        QPointF m(margin() / 2, margin() / 2);
+        QRectF area(p - m, p + m);
+        if (area.contains(point)) {
+            setMouseRegion(DotRegion);
+            setCursor(Qt::PointingHandCursor);
+            return;
+        }
     }
+
+    // 2. 检查边缘（优先级次之）
     QPolygonF ply = polygonFromRect(rect());
     for (int i = 0; i < ply.count(); ++i) {
         QLineF pl(ply.at(i), ply.at((i + 1) % 4));
-        QPolygonF tmp = Graphics::boundingFromLine(pl, margin() / 4);
+        // 增大边缘检测区域，使其更容易触发
+        QPolygonF tmp = Graphics::boundingFromLine(pl, margin() / 2);  // 从 margin/4 改为 margin/2
         if (tmp.containsPoint(point, Qt::OddEvenFill)) {
             d_ptr->linehovered = true;
             d_ptr->hoveredLine = pl;
+            setMouseRegion(Edge);
             setCursor(Graphics::curorFromAngle(pl.angle()));
             return;
         }
     }
 
+    // 3. 最后检查是否在矩形内部（但要排除边缘区域）
+    // 创建一个缩小的矩形，排除边缘
+    QRectF innerRect = rect().adjusted(margin()/2, margin()/2, -margin()/2, -margin()/2);
+    if (innerRect.contains(point)) {
+        setMouseRegion(All);
+        setCursor(Qt::SizeAllCursor);
+    } else {
+        unsetCursor();
+    }
+}
+
+void GraphicsRectItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
+{
     d_ptr->linehovered = false;
+    BasicGraphicsItem::mouseReleaseEvent(event);
 }
 
 void GraphicsRectItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *)
@@ -205,22 +261,13 @@ void GraphicsRectItem::pointsChanged(const QPolygonF &ply)
         }
     } break;
     case 4: {
-        // 处理四个点的情况，用于拖动角点
-        QRectF rect_;
-        rect_.setTopLeft(ply[0]);
-        rect_.setTopRight(ply[1]);
-        rect_.setBottomRight(ply[2]);
-        rect_.setBottomLeft(ply[3]);
-        if (checkRect(rect_, margin())) {
-            d_ptr->rect = rect_;
-            emit rectChanged(d_ptr->rect);
-        } else {
-            return;
-        }
-    } break;
+        // This case is now only for movement.
+        // By calling setRect, we ensure the cache is also updated correctly.
+        setRect(ply.boundingRect());
+        break;
+    }
     default: return;
     }
-    update();
 }
 
 void GraphicsRectItem::showHoverRect(const QPolygonF &ply)
