@@ -171,6 +171,11 @@ int BasicGraphicsItem::hoveredDotIndex() const
     return d_ptr->hoveredDotIndex;
 }
 
+void BasicGraphicsItem::setHoveredDotIndex(int index)
+{
+    d_ptr->hoveredDotIndex = index;
+}
+
 void BasicGraphicsItem::drawAnchor(QPainter *painter)
 {
     if (!acceptHoverEvents()) {

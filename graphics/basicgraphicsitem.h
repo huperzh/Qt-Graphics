@@ -19,7 +19,7 @@ public:
     Q_ENUM(Shape)
 
     enum MouseRegion { DotRegion, All, Edge, None };
-
+    enum DragEdge { BottomEdge, RightEdge, LeftEdge, TopEdge };
     explicit BasicGraphicsItem(QGraphicsItem *parent = nullptr);
     ~BasicGraphicsItem() override;
 
@@ -50,6 +50,7 @@ protected:
     void setMouseRegion(const MouseRegion);
 
     int hoveredDotIndex() const;
+    void setHoveredDotIndex(int index);
 
     void drawAnchor(QPainter *painter);
 
